@@ -1,0 +1,58 @@
+"""Impostazioni del monitor prezzi. Di solito non serve toccarle:
+prodotti e supermercati si scelgono dal foglio Google."""
+import os
+
+CITY = "vimercate"
+CAP = "20871"
+LAT, LON = 45.6127, 9.3696
+
+# Nomi delle schede del foglio Google
+TAB_PRODOTTI = "Prodotti"
+TAB_SUPERMERCATI = "Supermercati"
+TAB_PREZZI = "Prezzi"
+TAB_DETTAGLI = "Dettagli"
+
+# Colori delle caselle (rosso, verde, blu da 0 a 1)
+GREEN = {"red": 0.72, "green": 0.88, "blue": 0.72}    # prezzo dal volantino
+ORANGE = {"red": 0.99, "green": 0.80, "blue": 0.55}   # prezzo da altre fonti (sito)
+WHITE = {"red": 1, "green": 1, "blue": 1}
+
+# --- Ricerca automatica dei volantini --------------------------------------
+# Pagine "elenco volantini" dei portali, usate solo per TROVARE il volantino
+# aggiornato di ogni catena; poi il volantino viene letto con l'OCR.
+FLYER_DIRECTORIES = [
+    "https://www.promoqui.it/{city}/{slug}",
+    "https://www.doveconviene.it/{city}/volantino/{slug}",
+]
+MAX_FLYERS_PER_CHAIN = 2      # es. volantino della settimana + speciale
+OCR_MAX_PAGES = 40            # pagine sfogliate per volantino
+OCR_MIN_IMAGE_BYTES = 60_000  # scarta loghi e miniature
+
+# --- Siti della spesa online (prezzi arancioni) ----------------------------
+# Punto di partenza per ogni catena; si può cambiare dal foglio (colonna C di Supermercati).
+SHOP_SITES = {
+    "esselunga": "https://spesaonline.esselunga.it",
+    "carrefour": "https://www.carrefour.it",
+    "il gigante": "https://www.ilgigante.net",
+    "iper": "https://www.iper.it",
+    "tigros": "https://www.tigros.it",
+    "bennet": "https://www.bennet.com",
+    "conad": "https://spesaonline.conad.it",
+    "unes": "https://www.unes.it",
+    "pam": "https://www.pampanorama.it",
+}
+
+# --- OCR -------------------------------------------------------------------
+OCR_LANG = "ita+eng"
+OCR_MIN_CONF = 70
+# zona attorno al nome del prodotto in cui cercare formato e prezzo,
+# in frazione della pagina: (lati, sopra, sotto)
+OCR_REGION = (0.15, 0.08, 0.22)
+
+CACHE_DIR = os.getenv("SPESA_CACHE", "cache")  # OCR già fatto, per non rifarlo ogni giorno
+RAW_DIR = os.getenv("SPESA_RAW", "raw")        # volantini scaricati e ritagli, per controllo
+
+REQUEST_DELAY_S = 4
+PAGE_TIMEOUT_MS = 45_000
+USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")

@@ -1,0 +1,10 @@
+gspread>=6,<7
+playwright>=1.48
+beautifulsoup4>=4.12
+pdfplumber>=0.11
+pdf2image>=1.17
+pytesseract>=0.3.10
+Pillow>=10
+numpy>=1.26
+scipy>=1.11
+pytest>=8
