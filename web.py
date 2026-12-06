@@ -83,39 +83,95 @@ def flyer_links(html: str, base_url: str, chain: str) -> list[tuple[str, str]]:
     return sorted(out, key=lambda x: parse_dates(x[1])[1] is None)
 
 
-def find_flyers(ctx, chain: str, override_url: str = "") -> list[tuple[str, object]]:
-    """Ritorna [(url_visualizzatore, data_fine_validità)] per la catena."""
+def flyer_key(url: str) -> str:
+    m = re.search(r"flyerId=(\d+)", url) or re.search(r"/volantino/[^/]+/(\d+)", url)
+    if m:
+        return m.group(1)
+    import hashlib
+    return hashlib.sha1(url.encode()).hexdigest()[:12]
+
+
+def _links_from(ctx, url: str, chain: str) -> list[tuple[str, str]]:
+    page = ctx.new_page()
+    try:
+        page.goto(url, wait_until="domcontentloaded")
+        accept_cookies(page)
+        page.wait_for_timeout(2_500)
+        return flyer_links(page.content(), page.url, chain)
+    except Exception as e:
+        print(f"   [{chain}] elenco volantini non raggiungibile ({url}): {e}")
+        return []
+    finally:
+        page.close()
+
+
+def chain_variants(ctx, chain: str) -> list[str]:
+    """Dall'elenco delle catene della zona, le pagine il cui nome inizia con quello scritto
+    nel foglio: 'Carrefour' -> carrefour-ipermercati, carrefour-market, carrefour-express."""
+    base = slug(chain)
+    page = ctx.new_page()
+    try:
+        page.goto(config.DIRECTORY_INDEX.format(city=config.CITY), wait_until="domcontentloaded")
+        accept_cookies(page)
+        page.wait_for_timeout(2_000)
+        html = page.content()
+    except Exception as e:
+        print(f"   elenco catene non raggiungibile: {e}")
+        return []
+    finally:
+        page.close()
+    found = []
+    for m in re.finditer(rf"/{config.CITY}/volantino/([a-z0-9\-]+)", html):
+        s = m.group(1)
+        if (s == base or s.startswith(base + "-")) and s not in found:
+            found.append(s)
+    return [config.DIRECTORY_CHAIN_URL.format(city=config.CITY, slug=s) for s in found]
+
+
+def find_flyers(ctx, chain: str, override_url: str = "") -> list[tuple[str, object, str]]:
+    """Ritorna [(url_visualizzatore, data_fine_validità, titolo)] di tutti i volantini
+    ancora validi della catena."""
     from datetime import date
-    pages = [override_url] if override_url else \
-        [t.format(city=config.CITY, slug=slug(chain)) for t in config.FLYER_DIRECTORIES]
-    for url in pages:
-        page = ctx.new_page()
-        try:
-            page.goto(url, wait_until="domcontentloaded")
-            accept_cookies(page)
-            page.wait_for_timeout(2_500)
-            links = flyer_links(page.content(), page.url, chain)
-        except Exception as e:
-            print(f"   [{chain}] elenco volantini non raggiungibile ({url}): {e}")
-            links = []
-        finally:
-            page.close()
-        result = []
-        for href, txt in links:
-            vt = parse_dates(txt)[1]
-            if vt and vt < date.today():
-                continue  # scaduto
-            result.append((href, vt))
-            if len(result) >= config.MAX_FLYERS_PER_CHAIN:
-                break
+    if override_url:
+        groups = [[override_url]]
+    else:
+        groups = [[t.format(city=config.CITY, slug=slug(chain))] for t in config.FLYER_DIRECTORIES]
+        groups.append(None)  # segnaposto: varianti del nome, cercate solo se serve
+    for urls in groups:
+        if urls is None:
+            urls = chain_variants(ctx, chain)
+            if urls:
+                print(f"   cerco anche in: {', '.join(u.rsplit('/', 1)[-1] for u in urls)}")
+        result, seen = [], set()
+        for url in urls:
+            for href, txt in _links_from(ctx, url, chain):
+                key = flyer_key(href)
+                vt = parse_dates(txt)[1]
+                if key in seen or (vt and vt < date.today()):
+                    continue  # doppione o scaduto
+                seen.add(key)
+                result.append((href, vt, " ".join(txt.split())[:60]))
+            time.sleep(config.REQUEST_DELAY_S)
         if result:
-            return result
-        time.sleep(config.REQUEST_DELAY_S)
+            return result[:config.MAX_FLYERS_PER_CHAIN]
     return []
 
 
 def capture_flyer(ctx, url: str, dest: Path, tag: str) -> list[Path]:
-    """Apre il volantino, lo sfoglia e salva il PDF o le immagini delle pagine."""
+    """Apre il volantino, lo sfoglia e salva il PDF o le immagini delle pagine.
+    Un volantino già scaricato in un giorno precedente viene ripreso dalla memoria."""
+    cached = Path(config.CACHE_DIR, "volantini", flyer_key(url))
+    if (cached / "fatto").exists():
+        files = sorted(p for p in cached.iterdir() if p.name != "fatto")
+        if files:
+            return files
+    files = _capture(ctx, url, cached, tag)
+    if files:
+        (cached / "fatto").write_text(url)
+    return files
+
+
+def _capture(ctx, url: str, dest: Path, tag: str) -> list[Path]:
     dest.mkdir(parents=True, exist_ok=True)
     saved: list[Path] = []
     seen: set[str] = set()
@@ -152,10 +208,10 @@ def capture_flyer(ctx, url: str, dest: Path, tag: str) -> list[Path]:
         for _ in range(config.OCR_MAX_PAGES):
             page.keyboard.press("ArrowRight")
             page.mouse.wheel(0, 1600)
-            page.wait_for_timeout(1_300)
+            page.wait_for_timeout(1_000)
             if len(saved) == before:
                 still += 1
-                if still >= 4:      # niente di nuovo da un po': volantino finito
+                if still >= 5:      # niente di nuovo da un po': volantino finito
                     break
             else:
                 still = 0
@@ -248,23 +304,63 @@ def product_blocks(html: str, p: Product) -> list[str]:
     return out
 
 
-def shop_search(ctx, site: str, p: Product) -> tuple[list[str], str]:
+_ROBOTS: dict = {}
+
+
+def robots_allows(ctx, url: str) -> bool:
+    """Rispetta il file robots.txt del sito: se vieta ai programmi la ricerca, non la usiamo."""
+    from urllib.parse import urlparse
+    from urllib.robotparser import RobotFileParser
+    u = urlparse(url)
+    root = f"{u.scheme}://{u.netloc}"
+    if root not in _ROBOTS:
+        rp = RobotFileParser()
+        try:
+            r = ctx.request.get(root + "/robots.txt", timeout=15_000)
+            rp.parse(r.text().splitlines() if r.ok else [])
+        except Exception:
+            rp.parse([])
+        _ROBOTS[root] = rp
+    return _ROBOTS[root].can_fetch("*", url)
+
+
+def _snapshot(page, name: str):
+    try:
+        d = Path(config.RAW_DIR, "siti")
+        d.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(d / f"{slug(name)}.png"), full_page=False)
+    except Exception:
+        pass
+
+
+def shop_search(ctx, site: str, p: Product, chain: str = "") -> tuple[list[str], str]:
     page = ctx.new_page()
+    tag = f"{chain}_{p.name}"
     try:
         page.goto(site, wait_until="domcontentloaded")
         accept_cookies(page)
         page.wait_for_timeout(1_500)
         _fill_cap_if_asked(page)
         if not _search(page, p.name):
+            print(f"   {chain}: casella di ricerca non trovata su {page.url}")
+            _snapshot(page, tag + "_nessuna-ricerca")
+            return [], page.url
+        if not robots_allows(ctx, page.url):
+            print(f"   {chain}: il sito chiede ai programmi di non usare la ricerca (robots.txt)")
             return [], page.url
         if _fill_cap_if_asked(page):      # alcuni siti chiedono il CAP solo ora
             _search(page, p.name)
         for _ in range(3):
             page.mouse.wheel(0, 2000)
             page.wait_for_timeout(800)
-        return product_blocks(page.content(), p), page.url
+        blocks = product_blocks(page.content(), p)
+        if not blocks:
+            print(f"   {chain}: nessun '{p.name}' con prezzo in {page.url}")
+            _snapshot(page, tag + "_risultati")
+        return blocks, page.url
     except Exception as e:
         print(f"   ricerca '{p.name}' su {site} non riuscita: {e}")
+        _snapshot(page, tag + "_errore")
         return [], site
     finally:
         page.close()

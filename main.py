@@ -6,6 +6,7 @@ Per una prova sul computer senza foglio Google: python main.py --prova
 from __future__ import annotations
 
 import argparse
+import shutil
 import sys
 import time
 from datetime import date
@@ -24,21 +25,37 @@ for s in (sys.stdout, sys.stderr):
         pass
 
 
+def _ocr_job(args):
+    f, products, chain, url, valid_to = args
+    try:
+        return ocr.candidates_from_file(Path(f), products, chain, url, valid_to)
+    except Exception as e:
+        print(f"   OCR fallito su {Path(f).name}: {e}")
+        return []
+
+
 def from_flyers(ctx, chain: Chain, products) -> list:
-    out = []
+    """Trova tutti i volantini validi, li scarica (o li riprende dalla memoria)
+    e li legge con l'OCR usando tutti i processori del computer."""
+    from concurrent.futures import ProcessPoolExecutor
+    import os
     flyers = web.find_flyers(ctx, chain.name, chain.flyer_page)
     if not flyers:
         print(f"   nessun volantino trovato per {chain.name}")
-    for n, (url, valid_to) in enumerate(flyers):
+    jobs = []
+    for n, (url, valid_to, title) in enumerate(flyers):
         files = web.capture_flyer(ctx, url, Path(config.RAW_DIR, "volantini"),
                                   f"{web.slug(chain.name)}_{n}")
-        print(f"   volantino {url} -> {len(files)} file")
+        print(f"   volantino '{title}' (fino al {valid_to or '?'}) -> {len(files)} pagine")
+        copia = Path(config.RAW_DIR, "volantini")       # copia per il controllo (Artifacts)
+        copia.mkdir(parents=True, exist_ok=True)
         for f in files:
-            try:
-                out += ocr.candidates_from_file(f, products, chain.name, url, valid_to)
-            except Exception as e:
-                print(f"   OCR fallito su {f.name}: {e}")
-        time.sleep(config.REQUEST_DELAY_S)
+            shutil.copy(f, copia / f"{web.slug(chain.name)}_{n}_{f.name}")
+        jobs += [(str(f), products, chain.name, url, valid_to) for f in files]
+    out = []
+    with ProcessPoolExecutor(max_workers=os.cpu_count() or 2) as ex:
+        for found in ex.map(_ocr_job, jobs):
+            out += found
     today = date.today()
     return [c for c in out if c.valid_to is None or c.valid_to >= today]
 
@@ -49,7 +66,7 @@ def from_shop(ctx, chain: Chain, products) -> list:
         return []
     out = []
     for p in products:
-        blocks, url = web.shop_search(ctx, chain.site, p)
+        blocks, url = web.shop_search(ctx, chain.site, p, chain.name)
         for b in blocks:
             price = parse_price(b)
             if price is None:

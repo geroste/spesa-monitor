@@ -104,7 +104,9 @@ def token_match(tok: str, words: list[str]) -> bool:
             w = w.translate(_OCR_FIX)       # errori tipici dell'OCR: nute11a -> nutella
             if w == tok:
                 return True
-        if difflib.SequenceMatcher(None, tok, w).ratio() >= 0.84:
+        # parole corte: niente somiglianze ("lego" non deve diventare "legno")
+        if len(tok) >= 6 and abs(len(tok) - len(w)) <= 2 and \
+                difflib.SequenceMatcher(None, tok, w).ratio() >= 0.84:
             return True
     return False
 

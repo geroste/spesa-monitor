@@ -21,11 +21,15 @@ WHITE = {"red": 1, "green": 1, "blue": 1}
 # Pagine "elenco volantini" dei portali, usate solo per TROVARE il volantino
 # aggiornato di ogni catena; poi il volantino viene letto con l'OCR.
 FLYER_DIRECTORIES = [
-    "https://www.promoqui.it/{city}/{slug}",
     "https://www.doveconviene.it/{city}/volantino/{slug}",
+    "https://www.promoqui.it/{city}/{slug}",
 ]
-MAX_FLYERS_PER_CHAIN = 2      # es. volantino della settimana + speciale
-OCR_MAX_PAGES = 40            # pagine sfogliate per volantino
+# Elenco di tutte le catene della zona: serve quando il nome non basta
+# (es. "Carrefour" -> Carrefour Ipermercati, Carrefour Market, Carrefour Express)
+DIRECTORY_INDEX = "https://www.doveconviene.it/{city}/iper-e-super"
+DIRECTORY_CHAIN_URL = "https://www.doveconviene.it/{city}/volantino/{slug}"
+MAX_FLYERS_PER_CHAIN = 8      # tutti i volantini validi (settimanale, sottocosto, speciali...)
+OCR_MAX_PAGES = 120           # pagine sfogliate per volantino
 OCR_MIN_IMAGE_BYTES = 60_000  # scarta loghi e miniature
 
 # --- Siti della spesa online (prezzi arancioni) ----------------------------
@@ -33,7 +37,7 @@ OCR_MIN_IMAGE_BYTES = 60_000  # scarta loghi e miniature
 SHOP_SITES = {
     "esselunga": "https://spesaonline.esselunga.it",
     "carrefour": "https://www.carrefour.it",
-    "il gigante": "https://www.ilgigante.net",
+    "il gigante": "https://www.ilgigante.net/spesaonline/",
     "iper": "https://www.iper.it",
     "tigros": "https://www.tigros.it",
     "bennet": "https://www.bennet.com",
