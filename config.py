@@ -46,6 +46,10 @@ SHOP_SITES = {
     "pam": "https://www.pampanorama.it",
 }
 
+# --- AI che legge i prezzi (facoltativa: serve il segreto ANTHROPIC_API_KEY su GitHub) ---
+AI_MODEL = "claude-haiku-5-5"
+AI_THREADS = 4               # pagine lette in contemporanea
+
 # --- OCR -------------------------------------------------------------------
 OCR_LANG = "ita+eng"
 OCR_MIN_CONF = 70

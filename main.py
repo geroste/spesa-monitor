@@ -12,6 +12,7 @@ import time
 from datetime import date
 from pathlib import Path
 
+import ai
 import config
 import ocr
 import web
@@ -27,6 +28,11 @@ for s in (sys.stdout, sys.stderr):
 
 def _ocr_job(args):
     f, products, chain, url, valid_to = args
+    if ai.enabled():          # l'AI legge la pagina; se qualcosa va storto, si usa l'OCR
+        try:
+            return ai.candidates_from_file(Path(f), products, chain, url, valid_to)
+        except Exception as e:
+            print(f"   AI non disponibile per {Path(f).name} ({e}): uso l'OCR")
     try:
         return ocr.candidates_from_file(Path(f), products, chain, url, valid_to)
     except Exception as e:
@@ -57,14 +63,20 @@ def from_flyers(ctx, chain: Chain, products) -> list:
         jobs += [(str(f), products, chain.name, url, valid_to) for f in files]
     out = []
     t0 = time.time()
-    # una pagina alla volta, nel processo principale: più lento ma non può bloccarsi
-    for i, job in enumerate(jobs, 1):
-        if out_of_time():
-            print(f"   tempo finito: lette {i - 1} pagine su {len(jobs)} (il resto domani)")
-            break
-        out += _ocr_job(job)
-        if i % 10 == 0:
-            print(f"   ...lette {i}/{len(jobs)} pagine [{time.time() - t0:.0f} s]")
+    # con l'AI: più pagine insieme (sono solo richieste via internet, thread sicuri);
+    # solo OCR: una pagina alla volta, nel processo principale, così non può bloccarsi
+    from concurrent.futures import ThreadPoolExecutor
+    n_threads = config.AI_THREADS if ai.enabled() else 1
+    with ThreadPoolExecutor(max_workers=n_threads) as ex:
+        step = 10
+        for i in range(0, len(jobs), step):
+            if out_of_time():
+                print(f"   tempo finito: lette {i} pagine su {len(jobs)} (il resto domani)")
+                break
+            for found in ex.map(_ocr_job, jobs[i:i + step]):
+                out += found
+            print(f"   ...lette {min(i + step, len(jobs))}/{len(jobs)} pagine "
+                  f"[{time.time() - t0:.0f} s]")
     print(f"   OCR di {len(jobs)} pagine [{time.time() - t0:.0f} s]")
     today = date.today()
     return [c for c in out if c.valid_to is None or c.valid_to >= today]
@@ -172,6 +184,7 @@ def main():
     sh = open_sheet()
     ensure_tabs(sh)
     products, chains = read_inputs(sh)
+    print("Lettura prezzi: " + ("AI (Claude) + OCR di riserva" if ai.enabled() else "solo OCR"))
     print(f"Prodotti: {[p.name for p in products]}\nSupermercati: {[c.name for c in chains]}")
     if not products or not chains:
         print("Foglio vuoto: aggiungi almeno un prodotto e un supermercato.")
