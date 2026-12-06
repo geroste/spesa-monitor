@@ -2,8 +2,8 @@ name: Aggiorna prezzi
 
 on:
   schedule:
-    - cron: "23 4 * * *"
-  workflow_dispatch:
+    - cron: "23 4 * * *"   # ogni giorno alle 5:23 ora italiana (inverno), 6:23 (estate)
+  workflow_dispatch:        # pulsante "Run workflow" per farlo partire a mano
 
 jobs:
   aggiorna:
@@ -19,7 +19,7 @@ jobs:
       - name: Programmi per OCR e PDF
         run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-ita poppler-utils
 
-      - name: Memoria dell'OCR già fatto
+      - name: Memoria dell'OCR già fatto (per andare più veloce)
         uses: actions/cache@v4
         with:
           path: cache
@@ -35,9 +35,10 @@ jobs:
         env:
           GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
           SHEET_ID: ${{ secrets.SHEET_ID }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: python main.py
 
-      - name: Salva volantini e ritagli letti
+      - name: Salva volantini e ritagli letti (per controllo)
         if: always()
         uses: actions/upload-artifact@v4
         with:
