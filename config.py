@@ -57,6 +57,9 @@ CACHE_DIR = os.getenv("SPESA_CACHE", "cache")  # OCR già fatto, per non rifarlo
 RAW_DIR = os.getenv("SPESA_RAW", "raw")        # volantini scaricati e ritagli, per controllo
 
 REQUEST_DELAY_S = 4
+# Minuti di lavoro massimi per giro: poi scrive quello che ha trovato e riprende domani
+# (GitHub ferma tutto a 120 minuti e in quel caso non salva la memoria dell'OCR).
+TIME_BUDGET_MIN = 85
 PAGE_TIMEOUT_MS = 45_000
 USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")

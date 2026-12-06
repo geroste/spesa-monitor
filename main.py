@@ -44,18 +44,30 @@ def from_flyers(ctx, chain: Chain, products) -> list:
         print(f"   nessun volantino trovato per {chain.name}")
     jobs = []
     for n, (url, valid_to, title) in enumerate(flyers):
+        if out_of_time():
+            print(f"   tempo finito: salto gli altri volantini di {chain.name} (li leggo domani)")
+            break
+        t0 = time.time()
         files = web.capture_flyer(ctx, url, Path(config.RAW_DIR, "volantini"),
                                   f"{web.slug(chain.name)}_{n}")
-        print(f"   volantino '{title}' (fino al {valid_to or '?'}) -> {len(files)} pagine")
+        print(f"   volantino '{title}' (fino al {valid_to or '?'}) -> {len(files)} pagine "
+              f"[{time.time() - t0:.0f} s]")
         copia = Path(config.RAW_DIR, "volantini")       # copia per il controllo (Artifacts)
         copia.mkdir(parents=True, exist_ok=True)
         for f in files:
             shutil.copy(f, copia / f"{web.slug(chain.name)}_{n}_{f.name}")
         jobs += [(str(f), products, chain.name, url, valid_to) for f in files]
     out = []
+    t0 = time.time()
     with ProcessPoolExecutor(max_workers=os.cpu_count() or 2) as ex:
-        for found in ex.map(_ocr_job, jobs):
-            out += found
+        step = 4 * (os.cpu_count() or 2)
+        for i in range(0, len(jobs), step):      # a blocchi, controllando il tempo
+            if out_of_time():
+                print(f"   tempo finito: lette {i} pagine su {len(jobs)} (il resto domani)")
+                break
+            for found in ex.map(_ocr_job, jobs[i:i + step]):
+                out += found
+    print(f"   OCR di {len(jobs)} pagine [{time.time() - t0:.0f} s]")
     today = date.today()
     return [c for c in out if c.valid_to is None or c.valid_to >= today]
 
@@ -78,7 +90,15 @@ def from_shop(ctx, chain: Chain, products) -> list:
     return out
 
 
-def collect(products, chains) -> list:
+START = time.time()
+
+
+def out_of_time() -> bool:
+    """Lascia margine per scrivere il foglio e salvare la memoria prima del limite di GitHub."""
+    return time.time() - START > config.TIME_BUDGET_MIN * 60
+
+
+def collect(products, chains, on_progress=None) -> list:
     from playwright.sync_api import sync_playwright
     cands = []
     with sync_playwright() as pw:
@@ -92,6 +112,8 @@ def collect(products, chains) -> list:
                     cands += found
                 except Exception as e:
                     print(f"   {fn.__name__} non riuscito: {e}")
+            if on_progress:          # il foglio si riempie man mano, catena per catena
+                on_progress(cands)
         browser.close()
     return cands
 
@@ -136,7 +158,8 @@ def main():
     if not products or not chains:
         print("Foglio vuoto: aggiungi almeno un prodotto e un supermercato.")
         return
-    cands = collect(products, chains)
+    cands = collect(products, chains,
+                    on_progress=lambda c: write_results(sh, products, chains, c))
     write_results(sh, products, chains, cands)
     print(f"Fatto: {len(cands)} prezzi trovati.")
 
