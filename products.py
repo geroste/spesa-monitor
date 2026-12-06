@@ -11,7 +11,7 @@ from typing import Optional
 STOP = {"di", "del", "della", "dello", "dei", "delle", "la", "il", "lo", "le", "i", "gli",
         "in", "per", "da", "con", "e", "al", "alla", "a", "un", "una"}
 # Parole "di categoria": non bastano da sole a riconoscere un prodotto
-GENERIC = {"carta", "igienica", "cucina", "rotoli", "rotolo", "bottiglia", "bottiglie",
+GENERIC = {"carta", "igienica", "cucina", "rotoli", "rotolo", "rotoloni", "bottiglia", "bottiglie",
            "lattina", "acqua", "latte", "pasta", "biscotti", "crema", "spalmabile",
            "olio", "caffe", "pannolini", "detersivo", "succo", "birra", "vino", "uova",
            "confezione", "conf", "pacco", "barattolo", "vasetto", "formato", "maxi",
@@ -105,8 +105,8 @@ def token_match(tok: str, words: list[str]) -> bool:
             if w == tok:
                 return True
         # parole corte: niente somiglianze ("lego" non deve diventare "legno")
-        if len(tok) >= 6 and abs(len(tok) - len(w)) <= 2 and \
-                difflib.SequenceMatcher(None, tok, w).ratio() >= 0.84:
+        if len(tok) >= 6 and abs(len(tok) - len(w)) <= 1 and \
+                difflib.SequenceMatcher(None, tok, w).ratio() >= 0.88:
             return True
     return False
 
@@ -117,7 +117,9 @@ def matches(p: Product, text: str) -> bool:
     for ex in p.exclude:
         if norm(ex) and re.search(rf"\b{re.escape(norm(ex))}\b", n):
             return False
-    return any(all(token_match(t, words) for t in p.distinctive(pat)) for pat in p.patterns)
+    # servono TUTTE le parole scritte nel foglio (o in uno degli "altri nomi"),
+    # così "Carta igienica Regina" non viene confusa con "Asciugoni Regina"
+    return any(all(token_match(t, words) for t in pat) for pat in p.patterns)
 
 
 # ---------------------------------------------------------------- quantità
@@ -164,7 +166,7 @@ def parse_quantity(text: str) -> dict:
             q["rotolo"] = int(r.group(1))
     pz = re.search(r"(\d+)\s*(pz|pezzi|pannolini|capsule|cialde|uova|bustine|salviette)\b", t) \
         or re.search(r"\bx\s*(\d+)\b", t)
-    if pz:
+    if pz and int(pz.group(1)) > 0:
         q["pezzo"] = int(pz.group(1))
     return q
 
