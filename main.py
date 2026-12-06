@@ -20,7 +20,7 @@ from sheet import Chain, ensure_tabs, open_sheet, read_inputs, write_results
 
 for s in (sys.stdout, sys.stderr):
     try:
-        s.reconfigure(errors="replace")
+        s.reconfigure(errors="replace", line_buffering=True)  # righe visibili subito su GitHub
     except Exception:
         pass
 
@@ -59,7 +59,10 @@ def from_flyers(ctx, chain: Chain, products) -> list:
         jobs += [(str(f), products, chain.name, url, valid_to) for f in files]
     out = []
     t0 = time.time()
-    with ProcessPoolExecutor(max_workers=os.cpu_count() or 2) as ex:
+    import multiprocessing
+    # "spawn": processi puliti, evita blocchi dovuti al browser aperto nel processo principale
+    with ProcessPoolExecutor(max_workers=os.cpu_count() or 2,
+                             mp_context=multiprocessing.get_context("spawn")) as ex:
         step = 4 * (os.cpu_count() or 2)
         for i in range(0, len(jobs), step):      # a blocchi, controllando il tempo
             if out_of_time():
@@ -98,13 +101,33 @@ def out_of_time() -> bool:
     return time.time() - START > config.TIME_BUDGET_MIN * 60
 
 
+FOUND: list = []   # prezzi trovati finora (li usa il "guardiano")
+
+
+def start_watchdog(sh, products, chains):
+    """Se qualcosa si blocca, allo scadere del tempo scrive comunque il foglio ed esce
+    'bene', così GitHub salva la memoria e il giorno dopo si riparte da lì."""
+    import os
+    import threading
+
+    def guard():
+        time.sleep((config.TIME_BUDGET_MIN + 12) * 60)
+        print("Tempo massimo raggiunto: scrivo quello che ho trovato e chiudo.", flush=True)
+        try:
+            write_results(sh, products, chains, list(FOUND))
+        except Exception as e:
+            print(f"Scrittura finale non riuscita: {e}", flush=True)
+        os._exit(0)
+    threading.Thread(target=guard, daemon=True).start()
+
+
 def collect(products, chains, on_progress=None) -> list:
     from playwright.sync_api import sync_playwright
-    cands = []
+    cands = FOUND
     with sync_playwright() as pw:
         browser, ctx = web.new_context(pw)
         for ch in chains:
-            print(f"== {ch.name}")
+            print(f"== {ch.name}  [{(time.time() - START) / 60:.0f} min]", flush=True)
             for fn in (from_flyers, from_shop):
                 try:
                     found = fn(ctx, ch, products)
@@ -158,6 +181,7 @@ def main():
     if not products or not chains:
         print("Foglio vuoto: aggiungi almeno un prodotto e un supermercato.")
         return
+    start_watchdog(sh, products, chains)
     cands = collect(products, chains,
                     on_progress=lambda c: write_results(sh, products, chains, c))
     write_results(sh, products, chains, cands)

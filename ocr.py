@@ -68,8 +68,11 @@ def _overlap(a: Word, b: Word) -> float:
 
 def _tess_words(im, cfg="--psm 11", dx=0.0, dy=0.0, k=1.0) -> list[Word]:
     import pytesseract
-    d = pytesseract.image_to_data(im, lang=config.OCR_LANG, config=cfg,
-                                  output_type=pytesseract.Output.DICT)
+    try:
+        d = pytesseract.image_to_data(im, lang=config.OCR_LANG, config=cfg, timeout=60,
+                                      output_type=pytesseract.Output.DICT)
+    except RuntimeError:   # Tesseract bloccato su un'immagine: la saltiamo
+        return []
     out = []
     for i, t in enumerate(d["text"]):
         t, c = t.strip(), float(d["conf"][i])
@@ -90,9 +93,12 @@ def _digits(mask) -> tuple[str, float]:
     im = Image.fromarray(np.where(m, 0, 255).astype("uint8")).resize(
         (max(1, int(m.shape[1] * f)), 60))
     im = Image.fromarray(np.pad(np.array(im), 25, constant_values=255))
-    d = pytesseract.image_to_data(
-        im, lang="eng", config="--psm 7 -c tessedit_char_whitelist=0123456789,.",
-        output_type=pytesseract.Output.DICT)
+    try:
+        d = pytesseract.image_to_data(
+            im, lang="eng", config="--psm 7 -c tessedit_char_whitelist=0123456789,.",
+            output_type=pytesseract.Output.DICT, timeout=20)
+    except RuntimeError:
+        return "", 0.0
     toks = [(t.strip(), float(c)) for t, c in zip(d["text"], d["conf"]) if t.strip()]
     if not toks:
         return "", 0.0
