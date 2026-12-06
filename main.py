@@ -37,8 +37,6 @@ def _ocr_job(args):
 def from_flyers(ctx, chain: Chain, products) -> list:
     """Trova tutti i volantini validi, li scarica (o li riprende dalla memoria)
     e li legge con l'OCR usando tutti i processori del computer."""
-    from concurrent.futures import ProcessPoolExecutor
-    import os
     flyers = web.find_flyers(ctx, chain.name, chain.flyer_page)
     if not flyers:
         print(f"   nessun volantino trovato per {chain.name}")
@@ -59,17 +57,14 @@ def from_flyers(ctx, chain: Chain, products) -> list:
         jobs += [(str(f), products, chain.name, url, valid_to) for f in files]
     out = []
     t0 = time.time()
-    import multiprocessing
-    # "spawn": processi puliti, evita blocchi dovuti al browser aperto nel processo principale
-    with ProcessPoolExecutor(max_workers=os.cpu_count() or 2,
-                             mp_context=multiprocessing.get_context("spawn")) as ex:
-        step = 4 * (os.cpu_count() or 2)
-        for i in range(0, len(jobs), step):      # a blocchi, controllando il tempo
-            if out_of_time():
-                print(f"   tempo finito: lette {i} pagine su {len(jobs)} (il resto domani)")
-                break
-            for found in ex.map(_ocr_job, jobs[i:i + step]):
-                out += found
+    # una pagina alla volta, nel processo principale: più lento ma non può bloccarsi
+    for i, job in enumerate(jobs, 1):
+        if out_of_time():
+            print(f"   tempo finito: lette {i - 1} pagine su {len(jobs)} (il resto domani)")
+            break
+        out += _ocr_job(job)
+        if i % 10 == 0:
+            print(f"   ...lette {i}/{len(jobs)} pagine [{time.time() - t0:.0f} s]")
     print(f"   OCR di {len(jobs)} pagine [{time.time() - t0:.0f} s]")
     today = date.today()
     return [c for c in out if c.valid_to is None or c.valid_to >= today]
