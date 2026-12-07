@@ -44,11 +44,25 @@ def elenco(html: str, base: str, alias: str, negozio: str) -> list[Volantino]:
 
 
 def volantini(ctx, neg) -> list[Volantino]:
-    page = apri(ctx, neg.pagina or HOME, 3_000)
-    try:
-        return elenco(page.content(), page.url, neg.codice, neg.nome)
-    finally:
-        page.close()
+    """La pagina si costruisce piano piano: si aspetta che compaiano i volantini del negozio
+    (fino a 30 secondi) e, se non arrivano, si ricarica e si prova la pagina del punto vendita."""
+    sel = f'a[href*="/punti-vendita/{neg.codice}/"]'
+    for url in (neg.pagina or HOME, neg.pagina or HOME,
+                f"{HOME}punti-vendita/{neg.codice}/"):
+        page = apri(ctx, url, 1_000)
+        try:
+            try:
+                page.wait_for_selector(sel, timeout=30_000, state="attached")
+                page.wait_for_timeout(2_000)
+            except Exception:
+                print(f"   Iper: i volantini non sono comparsi su {url}, riprovo")
+                continue
+            out = elenco(page.content(), page.url, neg.codice, neg.nome)
+            if out:
+                return out
+        finally:
+            page.close()
+    return []
 
 
 def _props(el: dict) -> dict:
