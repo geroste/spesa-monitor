@@ -102,14 +102,20 @@ def prezzi(ctx, neg, vol: Volantino, prodotti):
                         break
                     page.wait_for_timeout(500)
                 cercate += len(risposte) > prima
+                if cercate == 0:
+                    break                         # nessuna ricerca: è un catalogo da sfogliare
                 for d in risposte[prima:]:
                     for o in offerte_da_json(d):
                         if o.testo not in ids:
                             ids.add(o.testo)
                             tutte.append(o)
+            if cercate == 0:
+                break
         if cercate == 0:
-            vol.esito = "catalogo solo da sfogliare: nessun elenco di offerte"
-            return []
+            page.close()
+            # catalogo senza elenco delle offerte: si sfogliano le pagine e si leggono con l'OCR
+            import fonte_generico
+            return fonte_generico.prezzi(ctx, neg, vol, prodotti)
         vol.letto = True
         vol.offerte = len(tutte)
         vol.esito = f"letto: {len(tutte)} offerte simili ai tuoi prodotti"
