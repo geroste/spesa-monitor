@@ -23,6 +23,12 @@ def titolo(txt: str) -> str:
     return " ".join(t.split())[:60] or "Volantino"
 
 
+def titolo_da_url(url: str) -> str:
+    """.../-volantino-...-0416-piu-prendi-meno-spendi-carrefour-iper-57158-carrefour-iper/57158"""
+    m = re.search(r"-\d{4}-(.+?)-carrefour(?:-[a-z]+)*-\d+-[^/]*/\d+/?$", url)
+    return m.group(1).replace("-", " ").capitalize() if m else ""
+
+
 def elenco(html: str, base: str, negozio: str) -> list[Volantino]:
     soup = BeautifulSoup(html, "html.parser")
     store_path = re.sub(r"https?://[^/]+", "", base).rstrip("/")
@@ -44,8 +50,7 @@ def elenco(html: str, base: str, negozio: str) -> list[Volantino]:
     for v in out:
         txt = v.extra.pop("txt")
         v.dal, v.al = parse_dates(txt)
-        v.titolo = titolo(txt) if titolo(txt) != "Volantino" else \
-            titolo(re.sub(r"[-/]", " ", v.url.rsplit("/", 2)[-2]))
+        v.titolo = titolo_da_url(v.url) or titolo(txt)
     return out
 
 

@@ -269,26 +269,42 @@ def _next_on_line(w: Word, ws: list[Word]):
 PER_UNIT = re.compile(r"^(€?/|al$|litro|lt\.?$|/l|/kg|%|kg$)", re.I)
 
 
+def _per_unit_after(w: Word, ws: list[Word]) -> bool:
+    """True se subito dopo il numero c'è un'unità ("€/kg", "€ al lt"): è un prezzo al kg/litro."""
+    n = _next_on_line(w, ws)
+    for _ in range(2):
+        if n is None:
+            return False
+        if PER_UNIT.match(n.text):
+            return True
+        if n.text.strip().lower() not in ("€", "euro", "eur"):
+            return False
+        n = _next_on_line(n, ws)
+    return False
+
+
 def price_candidates(words: list[Word]):
+    """Prezzi di vendita della zona. Riconosce anche i prezzi scritti in due pezzi:
+    euro grandi + centesimi piccoli ("7" ",99 €"), in alto o allineati in basso."""
     out = []
     ws = sorted(words, key=lambda w: (w.y0, w.x0))
     for w in ws:
-        nxt = _next_on_line(w, ws)
-        if nxt is not None and PER_UNIT.match(nxt.text):
+        if _per_unit_after(w, ws):
             continue
         t = w.text.replace("€", "").strip()
         m = re.fullmatch(r"(\d{1,3})[,.](\d{2})", t)
         if m:
             out.append((float(f"{m.group(1)}.{m.group(2)}"), w, w.conf))
             continue
-        if re.fullmatch(r"\d{1,2}[,.]?", t) and nxt is not None:
-            c = re.fullmatch(r"[,.]?(\d{2})€?", nxt.text)
-            if (c and nxt.h < 0.8 * w.h and nxt.x0 - w.x1 < 0.6 * w.h
-                    and nxt.y0 < w.y0 + 0.4 * w.h):
-                nn = _next_on_line(nxt, ws)
-                if nn is not None and PER_UNIT.match(nn.text):
+        nxt = _next_on_line(w, ws)
+        if re.fullmatch(r"\d{1,3}[,.]?", t) and nxt is not None:
+            c = re.fullmatch(r"([,.])?(\d{2})\s*€?", nxt.text.strip())
+            if (c and (nxt.h < 0.8 * w.h or c.group(1) or t[-1] in ",.")
+                    and nxt.x0 - w.x1 < 0.6 * w.h
+                    and w.y0 - 0.3 * w.h <= nxt.cy <= w.y1 + 0.3 * w.h):
+                if _per_unit_after(nxt, ws):
                     continue
-                out.append((float(f"{t.rstrip(',.')}.{c.group(1)}"), w, min(w.conf, nxt.conf)))
+                out.append((float(f"{t.rstrip(',.')}.{c.group(2)}"), w, min(w.conf, nxt.conf)))
     return [c for c in out if 0.1 <= c[0] <= 300]
 
 
@@ -324,7 +340,8 @@ def candidates_from_page(words, page_w, page_h, products: list[Product], chain: 
     _, page_valid_to = parse_dates(text_of(words))
     valid_to = page_valid_to or flyer_valid_to
     diag = (page_w ** 2 + page_h ** 2) ** 0.5
-    out = []
+    tutti_prezzi = price_candidates(words)       # sull'intera pagina: i centesimi possono
+    out = []                                     # stare appena fuori dalla zona
     for p in products:
         for k, a in enumerate(_anchors(words, p)):
             box = (a.x0 - rx * page_w, a.y0 - up * page_h, a.x1 + rx * page_w, a.y1 + down * page_h)
@@ -332,7 +349,8 @@ def candidates_from_page(words, page_w, page_h, products: list[Product], chain: 
             text = text_of(region)
             if not matches(p, text):
                 continue
-            cands = price_candidates(region)
+            cands = [c for c in tutti_prezzi
+                     if box[0] <= c[1].cx <= box[2] and box[1] <= c[1].cy <= box[3]]
             if not cands:
                 continue
 

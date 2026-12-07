@@ -24,7 +24,7 @@ API = "/services/istituzionale35/digital-grid.condition:basic.abbrev:{abb}.codPr
 
 def titolo(txt: str) -> str:
     t = re.split(r"\b(?:dal|fino al)\b", txt, flags=re.I)[0]
-    t = re.sub(r"(Sfoglia il volantino|Scopri tutte le offerte|\(apri in un nuovo tab\))", "", t)
+    t = re.sub(r"(Sfoglia il volantino|Scopri tutte le offerte|\(apri in un nuovo tab\)|Altri \d+ gg)", "", t)
     return " ".join(t.split())[:60] or "Promozione"
 
 
@@ -83,7 +83,10 @@ def offerte_da_json(d: dict) -> list[Offerta]:
         fine = (it.get("promozioni_dataFinePromoArticolo") or [None])[0]
         al = date.fromisoformat(fine[:10]) if fine else None
         mecc = (it.get("promozioni_desMeccanica") or [""])[0]
-        out.append(Offerta(f"{title} ({mecc})" if mecc else title, float(promo), noti, al))
+        # "Punti Fragola": il prezzo vale solo usando i punti della carta, va controllato
+        fragola = "fragola" in (mecc or "").lower()
+        out.append(Offerta(f"{title} ({mecc})" if mecc else title, float(promo), noti, al,
+                           incerta=fragola))
     return out
 
 
