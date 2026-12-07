@@ -111,12 +111,18 @@ def token_match(tok: str, words: list[str]) -> bool:
     return False
 
 
+# parole escluse: valgono anche i modi diversi in cui i supermercati scrivono la stessa cosa
+SINONIMI = {"lattina": ["lattine", "can", "sleek"], "lattine": ["lattina", "can", "sleek"],
+            "zero": ["zero zuccheri"], "light": ["lite"]}
+
+
 def matches(p: Product, text: str) -> bool:
     n = norm(text)
     words = n.split()
     for ex in p.exclude:
-        if norm(ex) and re.search(rf"\b{re.escape(norm(ex))}\b", n):
-            return False
+        for e in [norm(ex)] + SINONIMI.get(norm(ex), []):
+            if e and re.search(rf"\b{re.escape(e)}\b", n):
+                return False
     # servono TUTTE le parole scritte nel foglio (o in uno degli "altri nomi"),
     # così "Carta igienica Regina" non viene confusa con "Asciugoni Regina"
     return any(all(token_match(t, words) for t in pat) for pat in p.patterns)
@@ -178,9 +184,21 @@ _PER_UNIT_RE = re.compile(
 _PRICE_RE = re.compile(rf"(?:€\s*{NUM}|{NUM}\s*€|{NUM}\s*euro\b)", re.I)
 
 
+_AL_RE = re.compile(rf"\bal{{1,2}}\s*(kg|l|lt|litro)?\s*€\s*{NUM}", re.I)   # "al kg € 9,90", "all € 5,32"
+
+
 def parse_per_unit(text: str) -> dict:
-    """Prezzi al kg/litro già scritti sul volantino o sul sito (es. '8,87 €/kg')."""
-    out = {}
+    """Prezzi al kg/litro già scritti sul volantino o sul sito (es. '8,87 €/kg').
+    Se ce ne sono due (prezzo pieno e scontato) tiene il più basso."""
+    out: dict = {}
+
+    def put(u, v):
+        out[u] = min(out.get(u, v), v)
+
+    for m in _AL_RE.finditer(text):
+        u = (m.group(1) or "l").lower()
+        put("kg" if u == "kg" else "l", _f(m.group(2)))
+    text = _AL_RE.sub(" ", text)
     for m in _PER_UNIT_RE.finditer(text):
         g = m.groups()
         if g[0]:
@@ -191,14 +209,14 @@ def parse_per_unit(text: str) -> dict:
             u, v = g[4], g[5]
         u = u.lower()
         u = "l" if u in ("l", "i", "1", "lt", "litro") else "pezzo" if u in ("pz", "pezzo") else u
-        out.setdefault(u, _f(v))
+        put(u, _f(v))
     return out
 
 
 def parse_price(text: str) -> float | None:
     """Prezzo di vendita: toglie i prezzi al kg/litro e le percentuali, prende il minimo
     (prezzo pieno barrato + prezzo scontato -> lo scontato)."""
-    t = _PER_UNIT_RE.sub(" ", text)
+    t = _PER_UNIT_RE.sub(" ", _AL_RE.sub(" ", text))
     t = re.sub(r"-?\d+\s*%", " ", t)
     prices = []
     for m in _PRICE_RE.finditer(t):
@@ -222,6 +240,7 @@ class Candidate:
     valid_to: Optional[date] = None
     url: str = ""
     uncertain: bool = False
+    flyer: str = ""          # nome del volantino (o "sito spesa online")
 
     @property
     def label(self) -> str:
@@ -235,9 +254,14 @@ PLAUSIBLE = {"kg": (0.2, 150), "l": (0.1, 60), "rotolo": (0.05, 3), "pezzo": (0.
 
 def build_candidate(p: Product, chain: str, source: str, text: str, price: float,
                     url: str = "", valid_to=None, uncertain=False,
-                    allow_no_unit=False) -> Candidate | None:
+                    allow_no_unit=False, known: dict | None = None,
+                    flyer: str = "") -> Candidate | None:
+    """known = prezzi unitari già forniti dal supermercato, es. {"kg": 9.9}."""
     q = parse_quantity(text)
     per = parse_per_unit(text)
+    for k, v in (known or {}).items():
+        if v:
+            per[k] = v
     unit = p.default_unit
     if unit is None:  # decide dal formato trovato
         unit = next((u for u in ("kg", "l", "rotolo", "pezzo") if u in q or u in per), None)
@@ -257,4 +281,4 @@ def build_candidate(p: Product, chain: str, source: str, text: str, price: float
     names = {"kg": "kg", "l": "l", "rotolo": "rotoli", "pezzo": "pezzi"}
     qty = ", ".join(f"{v:g} {names[k]}".replace(".", ",") for k, v in q.items())
     return Candidate(p.name, chain, source, " ".join(text.split())[:300], price, unit, up,
-                     qty, valid_to, url, uncertain)
+                     qty, valid_to, url, uncertain, flyer)
