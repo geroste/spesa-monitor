@@ -38,20 +38,23 @@ jobs:
       fail-fast: false
       matrix:
         negozio: ${{ fromJSON(needs.elenco.outputs.negozi) }}
-    name: ${{ matrix.negozio.nome }}
+    name: ${{ matrix.negozio }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - id: s
+        name: Nome breve del supermercato
+        run: echo "slug=$(python main.py slug '${{ matrix.negozio }}')" >> "$GITHUB_OUTPUT"
       - name: Programmi per OCR e PDF
         run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-ita poppler-utils
       - name: Memoria dei volantini già letti
         uses: actions/cache@v4
         with:
           path: cache
-          key: memoria-${{ matrix.negozio.slug }}-${{ github.run_id }}
-          restore-keys: memoria-${{ matrix.negozio.slug }}-
+          key: memoria-${{ steps.s.outputs.slug }}-${{ github.run_id }}
+          restore-keys: memoria-${{ steps.s.outputs.slug }}-
       - name: Componenti Python e browser automatico
         run: |
           pip install -r requirements.txt
@@ -61,12 +64,12 @@ jobs:
           GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
           SHEET_ID: ${{ secrets.SHEET_ID }}
           SPESA_MINUTI: "150"
-        run: python main.py raccogli "${{ matrix.negozio.nome }}"
+        run: python main.py raccogli "${{ matrix.negozio }}"
       - name: Salva il risultato
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: risultato-${{ matrix.negozio.slug }}
+          name: risultato-${{ steps.s.outputs.slug }}
           path: risultati
           retention-days: 3
           if-no-files-found: ignore
@@ -74,7 +77,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: controllo-${{ matrix.negozio.slug }}
+          name: controllo-${{ steps.s.outputs.slug }}
           path: raw
           retention-days: 5
           if-no-files-found: ignore
