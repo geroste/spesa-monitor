@@ -131,8 +131,9 @@ def _foglio():
 
 
 def cmd_elenco():
+    # solo i nomi: GitHub nasconde le uscite che contengono "{" (riga del segreto Google)
     _, prodotti, negozi = _foglio()
-    print(json.dumps([{"nome": n.nome, "slug": n.slug} for n in negozi], ensure_ascii=False))
+    print(json.dumps([n.nome for n in negozi], ensure_ascii=False))
 
 
 def cmd_raccogli(nome: str):
@@ -162,6 +163,9 @@ def main():
     args = sys.argv[1:]
     if args[:1] == ["elenco"]:
         return cmd_elenco()
+    if args[:1] == ["slug"] and len(args) > 1:
+        from comune import slug
+        return print(slug(args[1]))
     if args[:1] == ["raccogli"] and len(args) > 1:
         return cmd_raccogli(args[1])
     if args[:1] == ["scrivi"]:
