@@ -62,11 +62,20 @@ def from_flyers(ctx, chain: Chain, products) -> list:
         for f in files:
             shutil.copy(f, copia / f"{web.slug(chain.name)}_{n}_{f.name}")
         jobs += [(str(f), products, chain.name, url, valid_to) for f in files]
+        trovati = []
         dati = web.flyer_data(url)
         if dati:
-            trovati = portale.candidates(dati, products, chain.name, url, valid_to)
-            print(f"   dati del portale: {len(dati)} file, {len(trovati)} prezzi")
-            extra += trovati
+            trovati += portale.candidates(dati, products, chain.name, url, valid_to)
+        try:   # elenco delle offerte scritto nella pagina del volantino
+            r = ctx.request.get(url, timeout=30_000)
+            if r.ok:
+                trovati += portale.candidates_from_html(r.text(), products, chain.name, url,
+                                                        valid_to)
+        except Exception as e:
+            print(f"   pagina del volantino non leggibile: {e}")
+        if trovati:
+            print(f"   offerte del portale: {len(trovati)} prezzi")
+        extra += trovati
     out = []
     t0 = time.time()
     # con l'AI: più pagine insieme (sono solo richieste via internet, thread sicuri);

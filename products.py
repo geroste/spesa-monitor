@@ -226,7 +226,7 @@ class Candidate:
     @property
     def label(self) -> str:
         if self.unit_price is None:
-            return f"{self.price:.2f} €".replace(".", ",")
+            return f"{self.price:.2f}".replace(".", ",") + " € conf."   # formato non indicato
         return f"{self.unit_price:.2f} {UNIT_LABEL[self.unit]}".replace(".", ",")
 
 
@@ -234,7 +234,8 @@ PLAUSIBLE = {"kg": (0.2, 150), "l": (0.1, 60), "rotolo": (0.05, 3), "pezzo": (0.
 
 
 def build_candidate(p: Product, chain: str, source: str, text: str, price: float,
-                    url: str = "", valid_to=None, uncertain=False) -> Candidate | None:
+                    url: str = "", valid_to=None, uncertain=False,
+                    allow_no_unit=False) -> Candidate | None:
     q = parse_quantity(text)
     per = parse_per_unit(text)
     unit = p.default_unit
@@ -246,7 +247,9 @@ def build_candidate(p: Product, chain: str, source: str, text: str, price: float
     elif unit and unit in per:
         up = per[unit]
     if unit and up is None and p.unit:   # l'utente vuole un'unità che qui manca
-        return None
+        if not allow_no_unit:
+            return None
+        unit = None                      # si mostra il prezzo della confezione
     if up is not None:
         lo, hi = PLAUSIBLE[unit]
         if not lo <= up <= hi:

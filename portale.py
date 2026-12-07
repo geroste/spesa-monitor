@@ -64,15 +64,49 @@ def offers_from_json(data) -> list[tuple[str, float]]:
     return out
 
 
-def candidates(files: list[Path], products: list[Product], chain: str, url: str,
-               valid_to=None) -> list[Candidate]:
-    out, seen = [], set()
-    for f in files:
+def offers_from_html(html: str) -> list[tuple[str, float]]:
+    """La pagina del volantino su DoveConviene contiene l'elenco delle offerte in un
+    formato standard per i motori di ricerca (schema.org "Product", nome + prezzo)."""
+    import re
+    out = []
+    for block in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', html, re.S):
         try:
-            data = json.loads(f.read_text(encoding="utf-8", errors="replace"))
+            data = json.loads(block)
         except Exception:
             continue
-        for text, price in offers_from_json(data):
+        for d in data if isinstance(data, list) else [data]:
+            if not isinstance(d, dict) or d.get("@type") != "Product":
+                continue
+            offer = d.get("offers") or {}
+            if isinstance(offer, list):
+                offer = offer[0] if offer else {}
+            price = _num(offer.get("price")) if isinstance(offer, dict) else None
+            name = str(d.get("name") or "").strip()
+            if name and price is not None:
+                out.append((name, price))
+    return out
+
+
+def candidates_from_html(html: str, products: list[Product], chain: str, url: str,
+                         valid_to=None) -> list[Candidate]:
+    return _to_candidates(offers_from_html(html), products, chain, url, valid_to)
+
+
+def candidates(files: list[Path], products: list[Product], chain: str, url: str,
+               valid_to=None) -> list[Candidate]:
+    offers = []
+    for f in files:
+        try:
+            offers += offers_from_json(json.loads(f.read_text(encoding="utf-8", errors="replace")))
+        except Exception:
+            continue
+    return _to_candidates(offers, products, chain, url, valid_to)
+
+
+def _to_candidates(offers, products, chain, url, valid_to) -> list[Candidate]:
+    out, seen = [], set()
+    if True:
+        for text, price in offers:
             for p in products:
                 if not matches(p, text):
                     continue
@@ -81,7 +115,7 @@ def candidates(files: list[Path], products: list[Product], chain: str, url: str,
                     continue
                 seen.add(key)
                 c = build_candidate(p, chain, "portale", f"{text} {price:.2f} €", price,
-                                    url, valid_to)
+                                    url, valid_to, allow_no_unit=True)
                 if c:
                     out.append(c)
     return out
