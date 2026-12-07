@@ -6,43 +6,98 @@ on:
   workflow_dispatch:        # pulsante "Run workflow" per farlo partire a mano
 
 jobs:
-  aggiorna:
+  # 1) legge dal foglio l'elenco dei supermercati
+  elenco:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 15
+    outputs:
+      negozi: ${{ steps.leggi.outputs.negozi }}
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - id: leggi
+        name: Supermercati scritti nel foglio
+        shell: bash
+        env:
+          GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
+          SHEET_ID: ${{ secrets.SHEET_ID }}
+        run: |
+          python main.py elenco | tail -n 1 > negozi.json
+          cat negozi.json
+          echo "negozi=$(cat negozi.json)" >> "$GITHUB_OUTPUT"
 
+  # 2) un giro separato per ogni supermercato, tutti insieme
+  supermercato:
+    needs: elenco
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        negozio: ${{ fromJSON(needs.elenco.outputs.negozi) }}
+    name: ${{ matrix.negozio.nome }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Programmi per OCR e PDF
         run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-ita poppler-utils
-
-      - name: Memoria dell'OCR già fatto (per andare più veloce)
+      - name: Memoria dei volantini già letti
         uses: actions/cache@v4
         with:
           path: cache
-          key: ocr-${{ github.run_id }}
-          restore-keys: ocr-
-
+          key: memoria-${{ matrix.negozio.slug }}-${{ github.run_id }}
+          restore-keys: memoria-${{ matrix.negozio.slug }}-
       - name: Componenti Python e browser automatico
         run: |
           pip install -r requirements.txt
           python -m playwright install --with-deps chromium
-
-      - name: Cerca i prezzi e aggiorna il foglio
+      - name: Legge i volantini
         env:
           GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
           SHEET_ID: ${{ secrets.SHEET_ID }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: python main.py
-
-      - name: Salva volantini e ritagli letti (per controllo)
+          SPESA_MINUTI: "150"
+        run: python main.py raccogli "${{ matrix.negozio.nome }}"
+      - name: Salva il risultato
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: volantini-e-ritagli
-          path: raw
-          retention-days: 7
+          name: risultato-${{ matrix.negozio.slug }}
+          path: risultati
+          retention-days: 3
           if-no-files-found: ignore
+      - name: Salva ritagli e schermate (per controllo)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: controllo-${{ matrix.negozio.slug }}
+          path: raw
+          retention-days: 5
+          if-no-files-found: ignore
+
+  # 3) scrive la tabella nel foglio con quello che hanno trovato tutti
+  foglio:
+    needs: supermercato
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: risultato-*
+          path: risultati
+          merge-multiple: true
+      - name: Aggiorna il foglio
+        env:
+          GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
+          SHEET_ID: ${{ secrets.SHEET_ID }}
+        run: python main.py scrivi
