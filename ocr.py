@@ -156,6 +156,50 @@ def colored_box_words(img, scale: float = 1.0) -> list[Word]:
     return out
 
 
+def big_price_words(g) -> list[Word]:
+    """Prezzi stampati in cifre GIGANTI (es. un "7" alto mezza pagina con ",99 €" accanto):
+    Tesseract li scambia per disegni. Qui si cercano i caratteri scuri molto più alti del
+    testo normale, si leggono uno per uno e si uniscono ai centesimi più piccoli a destra."""
+    import numpy as np
+    import scipy.ndimage as nd
+
+    a = np.array(g)
+    dark = a < 110
+    lab, _ = nd.label(dark)
+    objs = [(i + 1, o) for i, o in enumerate(nd.find_objects(lab)) if o is not None]
+    hs = [o[0].stop - o[0].start for _, o in objs if (o[0].stop - o[0].start) >= 8]
+    if not hs:
+        return []
+    med = float(np.median(hs))
+    big = [(i, o) for i, o in objs
+           if (o[0].stop - o[0].start) > max(4 * med, 0.04 * a.shape[0])
+           and (o[1].stop - o[1].start) < 1.2 * (o[0].stop - o[0].start)]   # forma da cifra
+    out = []
+    for i, o in big:
+        y0, y1, x0, x1 = o[0].start, o[0].stop, o[1].start, o[1].stop
+        h = y1 - y0
+        euro, c1 = _digits(lab[o] == i)
+        if not re.fullmatch(r"\d{1,3}", euro):
+            continue
+        # centesimi: cifre più piccole subito a destra, dentro l'altezza del numero grande
+        cents = [(j, p) for j, p in objs
+                 if 0.2 * h < (p[0].stop - p[0].start) < 0.75 * h
+                 and x1 - 2 <= p[1].start < x1 + 1.2 * h
+                 and y0 - 0.1 * h <= p[0].start and p[0].stop <= y1 + 0.2 * h]
+        if not cents:
+            continue
+        ids = [j for j, _ in cents]
+        cy0 = min(p[0].start for _, p in cents); cy1 = max(p[0].stop for _, p in cents)
+        cx0 = min(p[1].start for _, p in cents); cx1 = max(p[1].stop for _, p in cents)
+        m = np.isin(lab[cy0:cy1, cx0:cx1], ids)
+        txt, c2 = _digits(m)
+        d = re.search(r"(\d{2})", txt)
+        if not d:
+            continue
+        out.append(Word(f"{euro},{d.group(1)}", x0, y0, max(x1, cx1), y1, min(c1, c2)))
+    return out
+
+
 def words_from_image(img) -> tuple[list[Word], float, float]:
     """Ritorna (parole, larghezza, altezza) nel sistema di coordinate dell'OCR."""
     from PIL import ImageOps
@@ -165,7 +209,7 @@ def words_from_image(img) -> tuple[list[Word], float, float]:
         g = g.resize((int(g.width * s), int(g.height * s)))
     scale = g.width / img.width
     words = _tess_words(g)
-    for w in colored_box_words(img, scale):
+    for w in colored_box_words(img, scale) + big_price_words(g):
         if not any(_overlap(w, o) > 0.6 and w.text == o.text for o in words):
             words.append(w)
     return words, g.width, g.height
