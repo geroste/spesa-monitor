@@ -84,7 +84,8 @@ def flyer_links(html: str, base_url: str, chain: str) -> list[tuple[str, str]]:
 
 
 def flyer_key(url: str) -> str:
-    m = re.search(r"flyerId=(\d+)", url) or re.search(r"/volantino/[^/]+/(\d+)", url)
+    m = re.search(r"flyerId=(\d+)", url) \
+        or re.search(r"/(\d{3,})/?(?:[?#].*)?$", url)       # es. .../57158 (sito Carrefour)
     if m:
         return m.group(1)
     import hashlib

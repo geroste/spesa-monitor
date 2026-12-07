@@ -34,6 +34,10 @@ class Chain:
     flyer_page: str = ""
     shop_site: str = ""
 
+    def __post_init__(self):
+        if not self.flyer_page:
+            self.flyer_page = config.FLYER_PAGES.get(self.name.strip().lower(), "")
+
     @property
     def site(self) -> str:
         return self.shop_site or config.SHOP_SITES.get(self.name.strip().lower(), "")

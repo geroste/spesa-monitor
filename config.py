@@ -28,7 +28,13 @@ FLYER_DIRECTORIES = [
 # (es. "Carrefour" -> Carrefour Ipermercati, Carrefour Market, Carrefour Express)
 DIRECTORY_INDEX = "https://www.doveconviene.it/{city}/iper-e-super"
 DIRECTORY_CHAIN_URL = "https://www.doveconviene.it/{city}/volantino/{slug}"
-MAX_FLYERS_PER_CHAIN = 8      # tutti i volantini validi (settimanale, sottocosto, speciali...)
+# Pagine ufficiali dei volantini del punto vendita, usate al posto del portale
+# (si possono anche scrivere nel foglio, colonna B della scheda Supermercati)
+FLYER_PAGES = {
+    "carrefour": "https://www.carrefour.it/volantino/"
+                 "ipermercato-carrefour-iper-carugate-strada-provinciale-208-km-2/0416",
+}
+MAX_FLYERS_PER_CHAIN = 10      # tutti i volantini validi (settimanale, sottocosto, speciali...)
 OCR_MAX_PAGES = 120           # pagine sfogliate per volantino
 OCR_MIN_IMAGE_BYTES = 60_000  # scarta loghi e miniature
 
