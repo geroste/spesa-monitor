@@ -114,8 +114,8 @@ def write_results(sh, products, chains, all_cands: list[Candidate]):
             colors.append((i, j, config.GREEN if best.source == "volantino" else config.ORANGE))
         grid.append(row)
     grid.append([""] * n_cols)
-    grid.append([f"Aggiornato il {now}. Verde = prezzo dal volantino, arancione = dal sito "
-                 f"della spesa online, — = non trovato, ? = lettura incerta: controlla nella "
+    grid.append([f"Aggiornato il {now}. Verde = prezzo letto dal volantino, arancione = da altre "
+                 f"fonti (offerte del portale DoveConviene o sito della spesa), — = non trovato, ? = lettura incerta: controlla nella "
                  f"scheda {config.TAB_DETTAGLI}."] + [""] * (n_cols - 1))
 
     ws.clear()

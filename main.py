@@ -15,6 +15,7 @@ from pathlib import Path
 import ai
 import config
 import ocr
+import portale
 import web
 from products import build_candidate, parse_price
 from sheet import Chain, ensure_tabs, open_sheet, read_inputs, write_results
@@ -46,7 +47,7 @@ def from_flyers(ctx, chain: Chain, products) -> list:
     flyers = web.find_flyers(ctx, chain.name, chain.flyer_page)
     if not flyers:
         print(f"   nessun volantino trovato per {chain.name}")
-    jobs = []
+    jobs, extra = [], []
     for n, (url, valid_to, title) in enumerate(flyers):
         if out_of_time():
             print(f"   tempo finito: salto gli altri volantini di {chain.name} (li leggo domani)")
@@ -61,6 +62,11 @@ def from_flyers(ctx, chain: Chain, products) -> list:
         for f in files:
             shutil.copy(f, copia / f"{web.slug(chain.name)}_{n}_{f.name}")
         jobs += [(str(f), products, chain.name, url, valid_to) for f in files]
+        dati = web.flyer_data(url)
+        if dati:
+            trovati = portale.candidates(dati, products, chain.name, url, valid_to)
+            print(f"   dati del portale: {len(dati)} file, {len(trovati)} prezzi")
+            extra += trovati
     out = []
     t0 = time.time()
     # con l'AI: più pagine insieme (sono solo richieste via internet, thread sicuri);
@@ -78,6 +84,9 @@ def from_flyers(ctx, chain: Chain, products) -> list:
             print(f"   ...lette {min(i + step, len(jobs))}/{len(jobs)} pagine "
                   f"[{time.time() - t0:.0f} s]")
     print(f"   OCR di {len(jobs)} pagine [{time.time() - t0:.0f} s]")
+    # i prezzi del portale servono solo dove l'OCR non ha trovato quel prodotto
+    letti = {c.product for c in out}
+    out += [c for c in extra if c.product not in letti]
     today = date.today()
     return [c for c in out if c.valid_to is None or c.valid_to >= today]
 

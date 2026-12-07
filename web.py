@@ -161,14 +161,24 @@ def capture_flyer(ctx, url: str, dest: Path, tag: str) -> list[Path]:
     """Apre il volantino, lo sfoglia e salva il PDF o le immagini delle pagine.
     Un volantino già scaricato in un giorno precedente viene ripreso dalla memoria."""
     cached = Path(config.CACHE_DIR, "volantini", flyer_key(url))
-    if (cached / "fatto").exists():
-        files = sorted(p for p in cached.iterdir() if p.name != "fatto")
+    # "fatto2" = scaricato anche con i dati delle offerte (versione con il portale)
+    if (cached / "fatto2").exists():
+        files = sorted(p for p in cached.iterdir() if p.suffix.lower() in IMAGE_EXT)
         if files:
             return files
     files = _capture(ctx, url, cached, tag)
     if files:
-        (cached / "fatto").write_text(url)
+        (cached / "fatto2").write_text(url)
     return files
+
+
+IMAGE_EXT = {".pdf", ".jpg", ".jpeg", ".png", ".webp"}
+
+
+def flyer_data(url: str) -> list[Path]:
+    """I dati in formato testo (JSON) che il visualizzatore ha scaricato insieme alle pagine."""
+    d = Path(config.CACHE_DIR, "volantini", flyer_key(url))
+    return sorted(d.glob("*.json")) if d.exists() else []
 
 
 def _capture(ctx, url: str, dest: Path, tag: str) -> list[Path]:
@@ -179,6 +189,15 @@ def _capture(ctx, url: str, dest: Path, tag: str) -> list[Path]:
     def on_response(resp):
         ct = resp.headers.get("content-type", "")
         try:
+            if "json" in ct:            # dati delle offerte (nomi e prezzi già in testo)
+                body = resp.body()
+                if len(body) > 200 and (b"price" in body or b"prezzo" in body):
+                    key = re.sub(r"#.*$", "", resp.url)
+                    if key not in seen:
+                        seen.add(key)
+                        n = len(list(dest.glob("*.json")))
+                        (dest / f"dati_{n:03d}.json").write_bytes(body)
+                return
             if "pdf" in ct or resp.url.lower().split("?")[0].endswith(".pdf"):
                 body, ext = resp.body(), ".pdf"
             elif ct.startswith("image/") and "svg" not in ct and "gif" not in ct:
