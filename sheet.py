@@ -56,7 +56,7 @@ class Negozio:
         n = cls(nome, **(base or {}))
         if pagina:            # la pagina scritta nel foglio vince
             n.pagina = pagina
-            for t in ("esselunga", "iper.it", "ilgigante", "carrefour"):
+            for t in ("esselunga", "iper.it", "ilgigante", "carrefour", "doveconviene"):
                 if t in pagina.lower():
                     n.tipo = {"iper.it": "iper", "ilgigante": "gigante"}.get(t, t)
                     break

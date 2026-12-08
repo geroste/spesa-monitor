@@ -51,9 +51,36 @@ NEGOZI = {
                   "ipermercato-carrefour-iper-carugate-strada-provinciale-208-km-2/0416",
         "sito": "https://www.carrefour.it",
     },
+    # --- volantini letti da DoveConviene, riquadro per riquadro (fonte_doveconviene.py)
+    "lidl": {"tipo": "doveconviene", "nome_negozio": "Lidl Concorezzo, via Milano 28", "codice": "lidl",
+        "pagina": "https://www.doveconviene.it/vimercate/volantino/lidl"},
+    "eurospin": {"tipo": "doveconviene", "nome_negozio": "Eurospin Carnate, via Gramsci 22/24", "codice": "eurospin",
+        "pagina": "https://www.doveconviene.it/vimercate/volantino/eurospin"},
+    "in s": {"tipo": "doveconviene", "nome_negozio": "In's Vimercate, via Martiri di Cefalonia 3", "codice": "in-s",
+        "pagina": "https://www.doveconviene.it/vimercate/volantino/in-s"},
+    "unes": {"tipo": "doveconviene", "nome_negozio": "Unes Vimercate, via del Molinetto 1/A", "codice": "unes",
+        "pagina": "https://www.doveconviene.it/vimercate/volantino/unes"},
+    "crai": {"tipo": "doveconviene", "nome_negozio": "Crai Vimercate, piazza Unità d'Italia 3", "codice": "crai",
+        "pagina": "https://www.doveconviene.it/vimercate/volantino/crai"},
+    "aldi": {"tipo": "doveconviene", "nome_negozio": "Aldi Arcore, via Ferruccio Gilera 192", "codice": "aldi",
+        "pagina": "https://www.doveconviene.it/vimercate/volantino/aldi"},
+    "coop": {"tipo": "doveconviene", "nome_negozio": "Coop Arcore, via Gilera 8", "codice": "coop",
+        "pagina": "https://www.doveconviene.it/vimercate/volantino/coop"},
+    "md": {"tipo": "doveconviene", "nome_negozio": "MD Bernareggio, via della Madonnina", "codice": "md",
+        "pagina": "https://www.doveconviene.it/vimercate/volantino/md"},
+    "famila": {"tipo": "doveconviene", "nome_negozio": "Famila Usmate Velate, via Medaglie d'Oro", "codice": "famila",
+        "pagina": "https://www.doveconviene.it/vimercate/volantino/famila"},
+    "conad": {"tipo": "doveconviene", "nome_negozio": "Conad Agrate Brianza, via Verdi 17", "codice": "conad",
+        "pagina": "https://www.doveconviene.it/vimercate/volantino/conad"},
+    "penny": {"tipo": "doveconviene", "nome_negozio": "Penny Cernusco sul Naviglio, via Verdi 67/69", "codice": "penny",
+        "pagina": "https://www.doveconviene.it/vimercate/volantino/penny"},
+    "bennet": {"tipo": "doveconviene", "nome_negozio": "Bennet Brugherio, viale Lombardia 264", "codice": "bennet",
+        "pagina": "https://www.doveconviene.it/vimercate/volantino/bennet"},
 }
 ALIAS = {"gigante": "il gigante", "iper la grande i": "iper", "la grande i": "iper",
-         "carrefour iper": "carrefour", "ipercarrefour": "carrefour"}
+         "carrefour iper": "carrefour", "ipercarrefour": "carrefour",
+         "ins": "in s", "in s mercato": "in s", "ins mercato": "in s", "eurospin carnate": "eurospin",
+         "md discount": "md", "penny market": "penny", "coop lombardia": "coop"}
 
 # --- Lettura dei volantini ---------------------------------------------------
 OCR_MAX_PAGES = 120           # pagine sfogliate al massimo per volantino (solo OCR)
