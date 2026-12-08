@@ -227,6 +227,27 @@ def _cached(key: str, fn):
     return words, w, h
 
 
+class _PaginaPdf:
+    """Immagine di una pagina di PDF creata solo se serve (per mandare un ritaglio a Gemini)."""
+
+    def __init__(self, path, n):
+        self.path, self.n, self._img = path, n, None
+
+    def _im(self):
+        if self._img is None:
+            from pdf2image import convert_from_path
+            self._img = convert_from_path(str(self.path), dpi=200, first_page=self.n,
+                                          last_page=self.n, poppler_path=POPPLER)[0]
+        return self._img
+
+    @property
+    def width(self):
+        return self._im().width
+
+    def crop(self, box):
+        return self._im().crop(box)
+
+
 def pages_of(path: Path):
     """Per ogni pagina: (parole, larghezza, altezza, immagine o None)."""
     from PIL import Image
@@ -239,8 +260,8 @@ def pages_of(path: Path):
             for i, page in enumerate(pdf.pages, 1):
                 ws = [Word(w["text"], w["x0"], w["top"], w["x1"], w["bottom"])
                       for w in page.extract_words()]
-                if len(ws) >= 30:          # PDF con testo vero
-                    yield ws, page.width, page.height, None, i
+                if len(ws) >= 30:          # PDF con testo vero: l'immagine serve solo a Gemini
+                    yield ws, page.width, page.height, _PaginaPdf(path, i), i
                     continue
                 img = convert_from_path(str(path), dpi=250, first_page=i, last_page=i,
                                         poppler_path=POPPLER)[0]

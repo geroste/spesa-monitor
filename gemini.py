@@ -25,7 +25,7 @@ import config
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 MODELLI = [m for m in os.getenv("GEMINI_MODEL",
                                 "gemini-2.5-flash,gemini-flash-latest,gemini-2.0-flash").split(",") if m]
-MAX = int(os.getenv("GEMINI_MAX", "40"))
+MAX = int(os.getenv("GEMINI_MAX", "60"))
 
 DOMANDA = """Questa immagine è un riquadro di un volantino di un supermercato italiano.
 Cerco il prodotto: "{prodotto}".

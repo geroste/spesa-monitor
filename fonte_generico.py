@@ -26,7 +26,7 @@ def leggi_file(path: Path, prodotti, negozio: str, vol: Volantino):
     tag = f"{norm(negozio).replace(' ', '-')}_{path.stem}"
     for words, w, h, img, i in ocr.pages_of(path):
         pagine += 1
-        con_ocr += img is not None
+        con_ocr += img is not None and not isinstance(img, ocr._PaginaPdf)
         for c in ocr.candidates_from_page(words, w, h, prodotti, negozio, vol.url, vol.al,
                                           img, tag=f"{tag}_p{i}"):
             c.flyer = vol.titolo

@@ -280,6 +280,10 @@ def build_candidate(p: Product, chain: str, source: str, text: str, price: float
         # con quello calcolato, la lettura va controllata (segnata con "?")
         if unit in per and per[unit] and abs(up - per[unit]) > 0.1 * per[unit]:
             uncertain = True
+            lo, hi = PLAUSIBLE[unit]
+            # vale il prezzo al kg/litro stampato, se è credibile e dà una confezione sensata
+            if lo <= per[unit] <= hi and 0.05 <= price / per[unit] <= 10:
+                up = per[unit]
     elif unit and unit in per:
         up = per[unit]
     if unit and up is None and p.unit:   # l'utente vuole un'unità che qui manca
