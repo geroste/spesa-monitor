@@ -147,8 +147,12 @@ def parse_quantity(text: str) -> dict:
     if m:
         n, v, u = int(m.group(1)), _f(m.group(2)), m.group(3)
     else:
-        m = re.search(rf"{NUM}\s*{w}", t)
-        n, v, u = (1, _f(m.group(1)), m.group(2)) if m else (0, 0, "")
+        m = re.search(rf"{NUM}\s*{w}\s*x\s*(\d{{1,2}})\b", t)     # "33 cl x6"
+        if m:
+            n, v, u = int(m.group(3)), _f(m.group(1)), m.group(2)
+        else:
+            m = re.search(rf"{NUM}\s*{w}", t)
+            n, v, u = (1, _f(m.group(1)), m.group(2)) if m else (0, 0, "")
         c = re.search(r"(?:conf(?:ezione)?|pack|cassa)\s*(?:da\s*)?(\d+)\b", t)
         if m and c:
             n = int(c.group(1))
