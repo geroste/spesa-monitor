@@ -124,7 +124,7 @@ def raccogli(neg, prodotti) -> None:
 
 
 # ---------------------------------------------------------------- comandi
-def _foglio():
+def _foglio(controlla_schede: bool = False):
     """Legge il foglio. Se Google risponde "troppe letture in questo minuto" (succede quando
     partono tanti supermercati insieme), aspetta un po' e riprova."""
     import random
@@ -132,7 +132,8 @@ def _foglio():
     for tentativo in range(8):
         try:
             sh = sheet.open_sheet()
-            sheet.ensure_tabs(sh)
+            if controlla_schede:          # solo il giro finale: ogni lettura conta nel limite
+                sheet.ensure_tabs(sh)
             return sh, *sheet.read_inputs(sh)
         except Exception as e:
             if "429" not in str(e) or tentativo == 7:
@@ -159,7 +160,7 @@ def cmd_raccogli(nome: str):
 
 
 def cmd_scrivi():
-    sh, prodotti, negozi = _foglio()
+    sh, prodotti, negozi = _foglio(controlla_schede=True)
     risultati = {}
     for n in negozi:
         r = carica(n)
@@ -183,7 +184,7 @@ def main():
         return cmd_raccogli(args[1])
     if args[:1] == ["scrivi"]:
         return cmd_scrivi()
-    _, prodotti, negozi = _foglio()
+    _, prodotti, negozi = _foglio(controlla_schede=True)
     for n in negozi:
         raccogli(n, prodotti)
     cmd_scrivi()

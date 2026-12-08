@@ -77,7 +77,9 @@ def open_sheet():
 def _ws(sh, title: str, rows=200, cols=20):
     try:
         return sh.worksheet(title), False
-    except Exception:
+    except Exception as e:
+        if "429" in str(e) or "Quota" in str(e):   # Google chiede di rallentare: non manca
+            raise
         return sh.add_worksheet(title=title, rows=rows, cols=cols), True
 
 
