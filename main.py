@@ -20,7 +20,7 @@ from pathlib import Path
 
 import config
 import sheet
-from comune import Volantino, fuori_tempo, minuti, nuovo_browser
+from comune import Volantino, fuori_tempo, minuti, nuovo_browser, slug
 from products import Candidate
 
 sys.stdout.reconfigure(line_buffering=True)   # il registro di GitHub si aggiorna subito
@@ -125,20 +125,33 @@ def raccogli(neg, prodotti) -> None:
 
 # ---------------------------------------------------------------- comandi
 def _foglio():
-    sh = sheet.open_sheet()
-    sheet.ensure_tabs(sh)
-    return sh, *sheet.read_inputs(sh)
+    """Legge il foglio. Se Google risponde "troppe letture in questo minuto" (succede quando
+    partono tanti supermercati insieme), aspetta un po' e riprova."""
+    import random
+    import time
+    for tentativo in range(8):
+        try:
+            sh = sheet.open_sheet()
+            sheet.ensure_tabs(sh)
+            return sh, *sheet.read_inputs(sh)
+        except Exception as e:
+            if "429" not in str(e) or tentativo == 7:
+                raise
+            attesa = random.uniform(20, 70)
+            print(f"Google chiede di rallentare: riprovo tra {attesa:.0f} secondi")
+            time.sleep(attesa)
 
 
 def cmd_elenco():
     # solo i nomi: GitHub nasconde le uscite che contengono "{" (riga del segreto Google)
     _, prodotti, negozi = _foglio()
-    print(json.dumps([n.nome for n in negozi], ensure_ascii=False))
+    # l'apostrofo diritto (In's) romperebbe i comandi di GitHub: si usa quello tipografico
+    print(json.dumps([n.nome.replace("'", "\u2019") for n in negozi], ensure_ascii=False))
 
 
 def cmd_raccogli(nome: str):
     _, prodotti, negozi = _foglio()
-    neg = next((n for n in negozi if n.nome == nome or n.slug == nome), None)
+    neg = next((n for n in negozi if n.nome == nome or n.slug in (nome, slug(nome))), None)
     if neg is None:
         neg = sheet.Negozio.da_riga(nome)
     print(f"Prodotti: {', '.join(p.name for p in prodotti)}")
