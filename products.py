@@ -251,7 +251,9 @@ class Candidate:
     def label(self) -> str:
         if self.unit_price is None:
             return f"{self.price:.2f}".replace(".", ",") + " € conf."   # formato non indicato
-        return f"{self.unit_price:.2f} {UNIT_LABEL[self.unit]}".replace(".", ",")
+        from decimal import ROUND_HALF_UP, Decimal     # 0,845 → 0,85 come sui volantini
+        v = Decimal(str(self.unit_price)).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        return f"{v} {UNIT_LABEL[self.unit]}".replace(".", ",")
 
 
 PLAUSIBLE = {"kg": (0.2, 150), "l": (0.1, 60), "rotolo": (0.05, 3), "pezzo": (0.02, 5)}
