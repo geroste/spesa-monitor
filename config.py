@@ -12,6 +12,7 @@ TAB_SUPERMERCATI = "Supermercati"
 TAB_PREZZI = "Prezzi"
 TAB_VOLANTINI = "Volantini"
 TAB_DETTAGLI = "Dettagli"
+TAB_IMMAGINI = "IMMAGINI"
 
 # Colori delle caselle (rosso, verde, blu da 0 a 1)
 GREEN = {"red": 0.72, "green": 0.88, "blue": 0.72}    # prezzo dal volantino
@@ -95,7 +96,10 @@ OCR_REGION = (0.15, 0.08, 0.22)
 USA_SITI_SPESA = True
 
 CACHE_DIR = os.getenv("SPESA_CACHE", "cache")       # memoria: volantini già letti
-RAW_DIR = os.getenv("SPESA_RAW", "raw")             # ritagli e schermate, per controllo
+RAW_DIR = os.getenv("SPESA_RAW", "raw")
+# i ritagli confermati da Gemini sono pubblicati nel ramo "immagini" del progetto GitHub
+IMMAGINI_URL = os.getenv("SPESA_IMMAGINI_URL") or (
+    f"https://raw.githubusercontent.com/{os.getenv('GITHUB_REPOSITORY', 'geroste/spesa-monitor')}/immagini/")             # ritagli e schermate, per controllo
 RESULTS_DIR = os.getenv("SPESA_RISULTATI", "risultati")
 
 # Minuti di lavoro massimi per OGNI supermercato (GitHub lo ferma a 180):

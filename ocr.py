@@ -18,6 +18,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import config
+import gemini
 from dates import parse_dates
 from products import Candidate, Product, build_candidate, matches, norm, token_match
 
@@ -283,6 +284,22 @@ def _per_unit_after(w: Word, ws: list[Word]) -> bool:
     return False
 
 
+def _centesimi(w: Word, ws: list[Word]):
+    """I centesimi scritti piccoli subito a destra degli euro grandi ("5," "99"): si cerca la
+    parola di due cifre più vicina dentro l'altezza degli euro, anche se in mezzo c'è altro."""
+    best = None
+    for o in ws:
+        if o is w or o.x0 < w.x1 - 0.15 * w.h or o.x0 - w.x1 > 0.6 * w.h:
+            continue
+        if not re.fullmatch(r"([,.])?\d{2}\s*€?", o.text.strip()):
+            continue
+        if not (w.y0 - 0.3 * w.h <= o.cy <= w.y1 + 0.3 * w.h):
+            continue
+        if best is None or o.x0 < best.x0:
+            best = o
+    return best or _next_on_line(w, ws)
+
+
 def price_candidates(words: list[Word]):
     """Prezzi di vendita della zona. Riconosce anche i prezzi scritti in due pezzi:
     euro grandi + centesimi piccoli ("7" ",99 €"), in alto o allineati in basso."""
@@ -296,8 +313,8 @@ def price_candidates(words: list[Word]):
         if m:
             out.append((float(f"{m.group(1)}.{m.group(2)}"), w, w.conf))
             continue
-        nxt = _next_on_line(w, ws)
-        if re.fullmatch(r"\d{1,3}[,.]?", t) and nxt is not None:
+        nxt = _centesimi(w, ws) if re.fullmatch(r"\d{1,3}[,.]?", t) else None
+        if nxt is not None:
             c = re.fullmatch(r"([,.])?(\d{2})\s*€?", nxt.text.strip())
             if (c and (nxt.h < 0.8 * w.h or c.group(1) or t[-1] in ",.")
                     and nxt.x0 - w.x1 < 0.6 * w.h
@@ -312,7 +329,8 @@ def text_of(words: list[Word]) -> str:
     lines: list[list[Word]] = []
     for w in sorted(words, key=lambda w: w.cy):
         for ln in lines:
-            if abs(ln[0].cy - w.cy) < 0.5 * max(ln[0].h, w.h):
+            simili = max(ln[0].h, w.h) < 1.8 * min(ln[0].h, w.h)   # scritte di grandezza simile
+            if simili and abs(ln[0].cy - w.cy) < 0.5 * min(ln[0].h, w.h):
                 ln.append(w)
                 break
         else:
@@ -364,13 +382,17 @@ def candidates_from_page(words, page_w, page_h, products: list[Product], chain: 
                                 uncertain=min(a.conf, pconf) < config.OCR_MIN_CONF)
             if c is None:
                 continue
-            out.append(c)
-            if img is not None and tag:
-                d = Path(config.RAW_DIR, "ritagli")
-                d.mkdir(parents=True, exist_ok=True)
+            if img is not None:
                 s = img.width / page_w
-                crop = tuple(max(0, int(v * s)) for v in box)
-                img.crop(crop).save(d / f"{tag}_{norm(p.name).replace(' ', '-')}_{k}.png")
+                ritaglio = img.crop(tuple(max(0, int(v * s)) for v in box))
+                c = gemini.correggi(ritaglio, p, c)      # se attivo: rilettura con Gemini
+                if c is None:
+                    continue
+                if tag:
+                    d = Path(config.RAW_DIR, "ritagli")
+                    d.mkdir(parents=True, exist_ok=True)
+                    ritaglio.save(d / f"{tag}_{norm(p.name).replace(' ', '-')}_{k}.png")
+            out.append(c)
     return out
 
 

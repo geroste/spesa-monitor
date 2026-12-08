@@ -246,6 +246,7 @@ class Candidate:
     url: str = ""
     uncertain: bool = False
     flyer: str = ""          # nome del volantino (o "sito spesa online")
+    immagine: str = ""       # ritaglio del volantino confermato da Gemini (nome del file)
 
     @property
     def label(self) -> str:
@@ -275,6 +276,10 @@ def build_candidate(p: Product, chain: str, source: str, text: str, price: float
     up = None
     if unit and unit in q and q[unit]:
         up = round(price / q[unit], 3)
+        # controllo incrociato: se il volantino stampa un prezzo al litro/kg che non torna
+        # con quello calcolato, la lettura va controllata (segnata con "?")
+        if unit in per and per[unit] and abs(up - per[unit]) > 0.1 * per[unit]:
+            uncertain = True
     elif unit and unit in per:
         up = per[unit]
     if unit and up is None and p.unit:   # l'utente vuole un'unità che qui manca

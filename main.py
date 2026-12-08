@@ -120,6 +120,9 @@ def raccogli(neg, prodotti) -> None:
                     traceback.print_exc()
         finally:
             browser.close()
+    import gemini
+    if gemini.riassunto():
+        print("   " + gemini.riassunto())
     salva(neg, vols, cands, errore)
 
 

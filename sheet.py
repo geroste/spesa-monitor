@@ -23,6 +23,8 @@ HEADERS = {
     config.TAB_DETTAGLI: ["Prodotto", "Supermercato", "Fonte", "Volantino", "Prezzo unitario",
                           "Prezzo", "Formato letto", "Valido fino al", "Da controllare",
                           "Testo trovato", "Link", "Aggiornato"],
+    config.TAB_IMMAGINI: ["Supermercato", "Prodotto", "Prezzo unitario", "Prezzo", "Formato letto",
+                          "Volantino", "Valido fino al", "Immagine", "Link"],
 }
 EXAMPLES = {
     config.TAB_PRODOTTI: [["Coca-Cola", "", "zero; light; lattina", "litro"],
@@ -229,3 +231,33 @@ def write_results(sh, products: list[Product], negozi: list[Negozio], risultati:
     det.clear()
     det.update(values=rows, range_name="A1")
     _bold_first_row(sh, det)
+    _immagini(sh, [c for c in tutti if getattr(c, "immagine", "")])
+
+
+def _immagini(sh, cands):
+    """Scheda IMMAGINI: i ritagli dei volantini confermati da Gemini, ordinati per supermercato."""
+    ws, _ = _ws(sh, config.TAB_IMMAGINI)
+    cands = sorted(cands, key=lambda c: (c.chain, c.product,
+                                         c.unit_price if c.unit_price is not None else c.price))
+    intest = HEADERS[config.TAB_IMMAGINI]
+    col = intest.index("Immagine")
+    rows = [intest] + [[c.chain, c.product, c.label, f"{c.price:.2f} €".replace(".", ","), c.qty,
+                        c.flyer, _fmt_date(c.valid_to), "", c.url] for c in cands]
+    if not cands:
+        rows.append(["Nessuna immagine: le immagini compaiono quando Gemini conferma un prezzo."]
+                    + [""] * (len(intest) - 1))
+    ws.clear()
+    ws.update(values=rows, range_name="A1")
+    _bold_first_row(sh, ws)
+    if cands:
+        lettera = chr(ord("A") + col)
+        ws.update(values=[[f'=IMAGE("{config.IMMAGINI_URL}{c.immagine}")'] for c in cands],
+                  range_name=f"{lettera}2", value_input_option="USER_ENTERED")
+    sh.batch_update({"requests": [
+        {"updateDimensionProperties": {"range": {"sheetId": ws.id, "dimension": "ROWS",
+                                                 "startIndex": 1, "endIndex": max(2, len(cands) + 1)},
+                                       "properties": {"pixelSize": 160 if cands else 21},
+                                       "fields": "pixelSize"}},
+        {"updateDimensionProperties": {"range": {"sheetId": ws.id, "dimension": "COLUMNS",
+                                                 "startIndex": col, "endIndex": col + 1},
+                                       "properties": {"pixelSize": 200}, "fields": "pixelSize"}}]})

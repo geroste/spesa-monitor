@@ -18,6 +18,7 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 
 import config
+import gemini
 import ocr
 from comune import (Offerta, Volantino, apri, chiudi_cookie, fuori_tempo, prezzi_da_offerte,
                     riquadro)
@@ -178,6 +179,8 @@ def leggi_riquadro(img, box, prodotti, negozio, vol, cache_dir: Path):
             c = build_candidate(prod, negozio, "volantino", testo, prezzo, vol.url, vol.al,
                                 uncertain=conf < config.OCR_MIN_CONF, allow_no_unit=True,
                                 flyer=vol.titolo)
+            if c:
+                c = gemini.correggi(crop, prod, c)    # se attivo: rilettura con Gemini
             if c:
                 out.append(c)
     return out, " ".join(testi)
