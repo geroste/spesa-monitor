@@ -63,6 +63,7 @@ jobs:
         env:
           GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
           SHEET_ID: ${{ secrets.SHEET_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SPESA_MINUTI: "150"
         run: python main.py raccogli "${{ matrix.negozio }}"
       - name: Salva il risultato
