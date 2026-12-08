@@ -140,6 +140,7 @@ def parse_quantity(text: str) -> dict:
     t = re.sub(r"[^a-z0-9,.+]+", " ", t)              # tiene virgole e punti decimali
     t = re.sub(r"(\d) (?=[.,]\d)", r"\1", t)
     t = re.sub(r"(\d)\s*x\s*(\d)", r"\1x\2", t)
+    t = re.sub(r"(\d)\s*(it|1t)\b", r"\1 lt", t)     # l'OCR legge spesso "lt" come "It"
     q: dict = {}
     w = r"(g|gr|kg|ml|cl|l|lt|litri|litro)\b"
     m = re.search(rf"(\d+)\s*x\s*{NUM}\s*{w}", t)
