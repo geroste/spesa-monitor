@@ -23,7 +23,8 @@ from pathlib import Path
 import config
 
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-MODELLI = [m for m in os.getenv("GEMINI_MODEL", "gemini-flash-latest,gemini-2.5-flash").split(",") if m]
+MODELLI = [m for m in os.getenv("GEMINI_MODEL",
+                                "gemini-2.5-flash,gemini-flash-latest,gemini-2.0-flash").split(",") if m]
 MAX = int(os.getenv("GEMINI_MAX", "40"))
 
 DOMANDA = """Questa immagine è un riquadro di un volantino di un supermercato italiano.
@@ -73,12 +74,18 @@ def _chiedi(dati: bytes, prodotto: str) -> dict | None:
             {"text": DOMANDA.format(prodotto=prodotto)}]}],
         "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
     }
+    if "2.5" in "".join(MODELLI[:1]):   # niente "ragionamento": risposta più veloce
+        corpo["generationConfig"]["thinkingConfig"] = {"thinkingBudget": 0}
     chiave = os.environ["GEMINI_API_KEY"]
     for modello in MODELLI:
         for tentativo in range(3):
             try:
+                c = dict(corpo)
+                if "2.5" not in modello:
+                    c["generationConfig"] = {k: v for k, v in corpo["generationConfig"].items()
+                                             if k != "thinkingConfig"}
                 r = requests.post(URL.format(model=modello), params={"key": chiave},
-                                  json=corpo, timeout=60)
+                                  json=c, timeout=120)
             except Exception as e:
                 print(f"      Gemini: errore di rete ({e})")
                 time.sleep(5)
@@ -90,18 +97,28 @@ def _chiedi(dati: bytes, prodotto: str) -> dict | None:
                 _stato["spento"], _stato["motivo"] = True, "limite gratuito raggiunto"
                 return None
             if r.status_code == 404:          # modello non disponibile: si prova il prossimo
+                print(f"      Gemini: modello {modello} non disponibile")
                 break
-            if r.status_code in (400, 401, 403):
+            if r.status_code in (401, 403):
                 _stato["spento"], _stato["motivo"] = True, f"chiave non valida ({r.status_code})"
                 return None
+            if r.status_code == 400:          # richiesta non accettata da questo modello
+                print(f"      Gemini {modello}: {r.text[:200]}")
+                break
             if not r.ok:
+                print(f"      Gemini {modello}: risposta {r.status_code}")
                 time.sleep(5)
                 continue
             try:
-                testo = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+                parti = r.json()["candidates"][0]["content"]["parts"]
+                testo = "".join(p.get("text", "") for p in parti if not p.get("thought"))
+                testo = testo.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
                 d = json.loads(testo)
-                return d[0] if isinstance(d, list) and d else d
-            except Exception:
+                d = d[0] if isinstance(d, list) and d else d
+                print(f"      Gemini ({modello}): {json.dumps(d, ensure_ascii=False)[:160]}")
+                return d
+            except Exception as e:
+                print(f"      Gemini {modello}: risposta non leggibile ({e}): {r.text[:200]}")
                 return None
     return None
 

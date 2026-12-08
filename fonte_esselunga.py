@@ -182,7 +182,7 @@ def leggi_sfoglia(ctx, url: str, prodotti, negozio: str, vol: Volantino):
     cache = Path(config.CACHE_DIR, "esselunga", re.sub(r"\W+", "_", src.split("/volantini/")[-1]))
     cache.mkdir(parents=True, exist_ok=True)
     out, lette, vere = [], 0, 0
-    for k in sorted(pagine, key=lambda x: int(x) if str(x).isdigit() else 0):
+    for k in sorted((x for x in pagine if str(x).isdigit()), key=int):   # salta "defaults" ecc.
         if fuori_tempo():
             break
         info, n = pagine[k], f"{int(k):04d}"
